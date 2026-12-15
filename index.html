@@ -18,7 +18,7 @@
 </header>
 <main class="shell">
  <nav class="tabs" id="tabs">
-  <button class="tab active" data-page="dashboard">Dashboard</button><button class="tab" data-page="exams">Exams</button><button class="tab" data-page="centres">Centres</button><button class="tab" data-page="staff">Staff</button><button class="tab" data-page="duties">Duty & Rates</button><button class="tab" data-page="payments">Payments</button><button class="tab" data-page="reports">Reports</button>
+  <button class="tab active" data-page="dashboard">Dashboard</button><button class="tab" data-page="exams">Exams</button><button class="tab" data-page="centres">Centres</button><button class="tab" data-page="staff">Staff</button><button class="tab" data-page="duties">Duty & Rates</button><button class="tab" data-page="payments">Payments</button><button class="tab" data-page="expenses">Expenses</button><button class="tab" data-page="reports">Reports</button>
  </nav>
  <section id="dashboard" class="page">
   <div class="page-head"><div><h2>Operations overview</h2><p>Track contract revenue, centre duties and staff payment liabilities.</p></div><button class="btn" onclick="showPage('exams')">＋ Add exam</button></div>
@@ -63,6 +63,21 @@
   <div class="panel"><h3>Payment history</h3><div id="paymentTable"></div></div>
   <div class="panel"><h3>Outstanding dues</h3><div class="stat" style="margin-bottom:12px"><div class="label">TOTAL PAYMENT DUE</div><div class="value" id="paymentDueTotal">₹0</div><div class="hint">Remaining amount payable to staff</div></div><div id="dueTable"></div></div>
  </section>
+ <section id="expenses" class="page hidden">
+  <div class="page-head"><div><h2>Other exam expenses</h2><p>Track travel, food, tea, accommodation, room rent and every other operating expense.</p></div></div>
+  <div class="grid" style="margin-top:14px"><div class="stat"><div class="label">TOTAL EXPENSES</div><div class="value" id="expenseTotal">₹0</div><div class="hint">All recorded operating expenses</div></div><div class="stat"><div class="label">EXPENSE RECORDS</div><div class="value" id="expenseCount">0</div><div class="hint">Number of entries</div></div></div>
+  <div class="panel"><h3>Add expense</h3><form id="expenseForm"><div class="form-grid">
+   <div class="field"><label>Expense category *</label><select name="category" required><option value="Travel">Travel / Transport</option><option value="Food">Food / Meals</option><option value="Tea & Snacks">Tea & Snacks</option><option value="Room / Accommodation">Room / Accommodation</option><option value="Hall / Venue Rent">Hall / Venue Rent</option><option value="Printing & Stationery">Printing & Stationery</option><option value="Fuel">Fuel</option><option value="Loading / Labour">Loading / Labour</option><option value="Internet / Phone">Internet / Phone</option><option value="Other">Other</option></select></div>
+   <div class="field"><label>Expense date *</label><input name="date" type="date" required></div>
+   <div class="field"><label>Amount (₹) *</label><input name="amount" type="number" min="0.01" step="0.01" required placeholder="Enter amount"></div>
+   <div class="field"><label>Related exam (optional)</label><select name="examId" id="expenseExam"><option value="">General / Not linked to an exam</option></select></div>
+   <div class="field"><label>Paid to / Vendor</label><input name="vendor" placeholder="Hotel, bus, restaurant, shop..."></div>
+   <div class="field"><label>Payment method</label><select name="method"><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Cheque</option><option>Other</option></select></div>
+   <div class="field"><label>Bill / Reference number</label><input name="reference" placeholder="Optional"></div>
+   <div class="field"><label>Notes</label><input name="notes" placeholder="Purpose, persons, route, etc."></div>
+  </div><div class="actions"><button class="btn">Save expense</button></div></form></div>
+  <div class="panel"><h3>Expense history</h3><div id="expenseTable"></div></div>
+ </section>
  <section id="reports" class="page hidden">
   <div class="page-head"><div><h2>Financial reports</h2><p>Review exam-wise contract revenue, assigned duty costs and outstanding balances.</p></div><button class="btn secondary" onclick="exportCSV()">Export report CSV</button></div>
   <div class="panel"><h3>Exam-wise summary</h3><div id="reportTable"></div></div>
@@ -73,7 +88,7 @@
 <script>
 const KEY='govtExamPaymentTracker_v1';
 let db=load();
-function load(){try{return JSON.parse(localStorage.getItem(KEY))||{exams:[],centres:[],staff:[],duties:[],payments:[]}}catch(e){return{exams:[],centres:[],staff:[],duties:[],payments:[]}}}
+function load(){try{let x=JSON.parse(localStorage.getItem(KEY))||{};['exams','centres','staff','duties','payments','expenses'].forEach(k=>{if(!Array.isArray(x[k]))x[k]=[]});return x}catch(e){return{exams:[],centres:[],staff:[],duties:[],payments:[],expenses:[]}}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
 function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -103,6 +118,11 @@ function render(){
  document.getElementById('staffTable').innerHTML=table(['Name','Role','Phone','Default rate','Notes','Action'],db.staff.map(s=>'<tr><td><b>'+esc(s.name)+'</b></td><td><span class="pill">'+esc(s.role)+'</span></td><td>'+esc(s.phone||'—')+'</td><td>'+money(s.rate)+'</td><td>'+esc(s.notes||'—')+'</td><td>'+delBtn('staff',s.id)+'</td></tr>'));
  document.getElementById('dutyTable').innerHTML=table(['Date','Exam / centre','Staff / role','Description','Qty × rate','Total','Paid / due','Action'],db.duties.map(d=>{let s=staff(d.staffId),c=centre(d.centreId);return '<tr><td>'+esc(d.date||'—')+'</td><td><b>'+esc(exam(d.examId)?.name||'—')+'</b><div class="mini">'+esc(c?.name||'—')+'</div></td><td>'+esc(s?.name||'—')+'<div class="mini">'+esc(s?.role||'')+'</div></td><td>'+esc(d.description||'—')+'</td><td>'+esc(d.qty)+' × '+money(d.rate)+'</td><td class="money">'+money(dutyCost(d))+'</td><td>'+money(paidFor(d.id))+'<div class="mini">Due: '+money(dueFor(d))+'</div></td><td>'+delBtn('duties',d.id)+'</td></tr>'}));
  document.getElementById('paymentTable').innerHTML=table(['Date','Staff','Exam / centre','Amount','Method','Reference','Action'],db.payments.map(p=>{let d=duty(p.dutyId),s=d?staff(d.staffId):null,c=d?centre(d.centreId):null;return '<tr><td>'+esc(p.date)+'</td><td>'+esc(s?.name||'—')+'</td><td>'+esc(d?exam(d.examId)?.name:'—')+'<div class="mini">'+esc(c?.name||'')+'</div></td><td class="money">'+money(p.amount)+'</td><td>'+esc(p.method||'—')+'</td><td>'+esc(p.reference||'—')+'</td><td>'+delBtn('payments',p.id)+'</td></tr>'}));
+ const expenseTotal=db.expenses.reduce((t,x)=>t+Number(x.amount||0),0);
+ document.getElementById('expenseTotal').textContent=money(expenseTotal);
+ document.getElementById('expenseCount').textContent=db.expenses.length;
+ document.getElementById('expenseTable').innerHTML=table(['Date','Category','Related exam','Paid to / Vendor','Amount','Method','Notes','Action'],db.expenses.slice().reverse().map(x=>'<tr><td>'+esc(x.date)+'</td><td><b>'+esc(x.category)+'</b></td><td>'+esc(exam(x.examId)?.name||'General')+'</td><td>'+esc(x.vendor||'—')+'</td><td class="money">'+money(x.amount)+'</td><td>'+esc(x.method||'—')+'</td><td>'+esc(x.notes||x.reference||'—')+'</td><td>'+delBtn('expenses',x.id)+'</td></tr>'));
+ document.getElementById('expenseExam').innerHTML='<option value="">General / Not linked to an exam</option>'+db.exams.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');
  const outstanding=db.duties.filter(d=>dueFor(d)>0);
  document.getElementById('paymentDueTotal').textContent=money(outstanding.reduce((total,d)=>total+dueFor(d),0));
  document.getElementById('dueTable').innerHTML=table(['Staff','Exam','Centre','Duty amount','Paid','Due'],outstanding.map(d=>'<tr><td>'+esc(staff(d.staffId)?.name||'—')+'</td><td>'+esc(exam(d.examId)?.name||'—')+'</td><td>'+esc(centre(d.centreId)?.name||'—')+'</td><td>'+money(dutyCost(d))+'</td><td>'+money(paidFor(d.id))+'</td><td class="money">'+money(dueFor(d))+'</td></tr>'));
@@ -125,8 +145,9 @@ document.querySelectorAll('#dutyForm [name=qty],#dutyForm [name=rate]').forEach(
 function calcDuty(){let q=Number(document.querySelector('#dutyForm [name=qty]').value||0),r=Number(document.querySelector('#dutyForm [name=rate]').value||0);document.getElementById('dutyTotal').value=money(q*r)}
 document.getElementById('dutyForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target),qty=Number(f.get('qty')),rate=Number(f.get('rate'));if(qty<=0||rate<0)return alert('Enter a valid quantity and rate.');db.duties.push({id:id(),examId:f.get('examId'),centreId:f.get('centreId'),staffId:f.get('staffId'),date:f.get('date'),description:f.get('description'),qty,rate});e.target.reset();document.querySelector('#dutyForm [name=qty]').value=1;document.querySelector('#dutyForm [name=rate]').value=0;calcDuty();save();alert('Duty assigned.')});
 document.getElementById('paymentForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target),d=duty(f.get('dutyId')),amount=Number(f.get('amount'));if(!d)return alert('Select a duty assignment.');if(amount<=0)return alert('Enter a payment amount greater than zero.');if(amount>dueFor(d)+0.001)return alert('Payment is greater than the outstanding balance ('+money(dueFor(d))+').');db.payments.push({id:id(),dutyId:d.id,date:f.get('date'),amount,method:f.get('method'),reference:f.get('reference'),notes:f.get('notes')});e.target.reset();save();alert('Payment recorded.')});
+document.getElementById('expenseForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target),amount=Number(f.get('amount'));if(amount<=0)return alert('Enter an amount greater than zero.');db.expenses.push({id:id(),category:f.get('category'),date:f.get('date'),amount,examId:f.get('examId'),vendor:f.get('vendor'),method:f.get('method'),reference:f.get('reference'),notes:f.get('notes')});e.target.reset();save();alert('Expense saved successfully.')});
 function removeRecord(type,rid){
- const labels={exams:'exam',centres:'centre',staff:'staff member',duties:'duty assignment',payments:'payment'};
+ const labels={exams:'exam',centres:'centre',staff:'staff member',duties:'duty assignment',payments:'payment',expenses:'expense'};
  const relatedDutyIds=new Set();
  let message='Delete this '+(labels[type]||'record')+'?';
  if(type==='exams'){
@@ -142,7 +163,7 @@ function removeRecord(type,rid){
   relatedDutyIds.add(rid);
   const paymentCount=db.payments.filter(x=>x.dutyId===rid).length;
   message='Delete this duty assignment and its '+paymentCount+' payment record(s)?';
- }else if(type!=='payments'){return}
+ }else if(type!=='payments'&&type!=='expenses'){return}
  if(!confirm(message+' This cannot be undone.'))return;
  if(type==='exams'){
   db.centres=db.centres.filter(x=>x.examId!==rid);
@@ -159,7 +180,7 @@ function removeRecord(type,rid){
  alert('Record deleted successfully.');
 }
 function exportBackup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});download(blob,'govt-exam-payment-tracker-backup.json')}
-function restoreBackup(e){let file=e.target.files[0];if(!file)return;let reader=new FileReader();reader.onload=()=>{try{let x=JSON.parse(reader.result);if(!['exams','centres','staff','duties','payments'].every(k=>Array.isArray(x[k])))throw Error();if(!confirm('Replace all current browser data with this backup?'))return;db=x;save();alert('Backup restored.')}catch(err){alert('Invalid backup file. Nothing was changed.')}e.target.value=''};reader.readAsText(file)}
+function restoreBackup(e){let file=e.target.files[0];if(!file)return;let reader=new FileReader();reader.onload=()=>{try{let x=JSON.parse(reader.result);if(!['exams','centres','staff','duties','payments'].every(k=>Array.isArray(x[k])))throw Error();if(!Array.isArray(x.expenses))x.expenses=[];if(!confirm('Replace all current browser data with this backup?'))return;db=x;save();alert('Backup restored.')}catch(err){alert('Invalid backup file. Nothing was changed.')}e.target.value=''};reader.readAsText(file)}
 function exportCSV(){let rows=[['Exam','Contract revenue','Duty cost','Paid','Outstanding','Estimated balance']];db.exams.forEach(e=>{let ds=db.duties.filter(d=>d.examId===e.id),cost=ds.reduce((a,d)=>a+dutyCost(d),0),paid=ds.reduce((a,d)=>a+paidFor(d.id),0);rows.push([e.name,e.revenue,cost,paid,Math.max(0,cost-paid),Number(e.revenue)-cost])});let csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');download(new Blob([csv],{type:'text/csv;charset=utf-8'}),'exam-financial-report.csv')}
 function download(blob,name){let a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
 render();
