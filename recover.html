@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payment Tracker – Safe Data Recovery</title>
+<style>
+body{font-family:Arial,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#172033;line-height:1.5}
+h1{font-size:24px} .note{background:#fff7df;padding:12px;border-radius:8px}
+button{padding:12px 18px;border:0;border-radius:8px;background:#1459a6;color:white;font-size:16px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f8;padding:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>Safe Payment Tracker Data Recovery</h1>
+<p class="note"><b>Important:</b> This page only reads the saved browser data. It does not edit, delete, or overwrite anything.</p>
+<div id="status">Checking saved data…</div>
+<div id="counts"></div>
+<p><button id="download" disabled>Download backup JSON</button></p>
+<pre id="preview"></pre>
+<script>
+(function(){
+ const KEY='govtExamPaymentTracker_v1';
+ const status=document.getElementById('status');
+ const counts=document.getElementById('counts');
+ const preview=document.getElementById('preview');
+ const btn=document.getElementById('download');
+ let raw=null;
+ try{
+   raw=localStorage.getItem(KEY);
+   if(raw===null){status.textContent='No saved data was found under the tracker’s storage key in this browser origin.';return;}
+   const data=JSON.parse(raw);
+   status.textContent='Saved data was found. Please download a backup before making any changes.';
+   const keys=['exams','centres','staff','duties','payments','expenses'];
+   counts.innerHTML=keys.map(k=>'<p><b>'+k+':</b> '+(Array.isArray(data[k])?data[k].length:'not an array')+'</p>').join('');
+   preview.textContent='A backup is ready. For privacy, the full records are not displayed on this page.';
+   btn.disabled=false;
+   btn.addEventListener('click',function(){
+     const blob=new Blob([raw],{type:'application/json'});
+     const url=URL.createObjectURL(blob);
+     const a=document.createElement('a');a.href=url;a.download='payment-tracker-backup.json';a.click();
+     setTimeout(()=>URL.revokeObjectURL(url),1000);
+   });
+ }catch(e){status.textContent='The saved value exists, but it could not be read as valid JSON. Do not clear site data. Error: '+e.message;}
+})();
+</script>
+</body>
+</html>
