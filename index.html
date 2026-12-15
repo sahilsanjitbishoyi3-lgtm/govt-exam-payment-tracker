@@ -44,7 +44,7 @@
  </section>
  <section id="centres" class="page hidden">
   <div class="page-head"><div><h2>Exam centres</h2><p>Add multiple centres under the relevant exam.</p></div></div>
-  <div class="panel"><h3>Add centre</h3><form id="centreForm"><div class="form-grid"><div class="field"><label>Exam *</label><select name="examId" id="centreExam" required></select></div><div class="field"><label>Centre name *</label><input name="name" required placeholder="Centre / school name"></div><div class="field"><label>Location</label><input name="location" placeholder="Town / address"></div><div class="field"><label>Centre code</label><input name="code" placeholder="Optional code"></div><div class="field"><label>Expected candidates</label><input name="candidates" type="number" min="0" value="0"></div></div><div class="actions"><button class="btn">Save centre</button></div></form></div>
+  <div class="panel"><h3>Add centre</h3><form id="centreForm"><div class="form-grid"><div class="field"><label>Exam *</label><select name="examId" id="centreExam"></select></div><div class="field"><label>Centre name *</label><input name="name" required placeholder="Centre / school name"></div><div class="field"><label>Location</label><input name="location" placeholder="Town / address"></div><div class="field"><label>Centre code</label><input name="code" placeholder="Optional code"></div><div class="field"><label>Expected candidates</label><input name="candidates" type="number" min="0" value="0"></div></div><div class="actions"><button class="btn">Save centre</button></div></form></div>
   <div class="panel"><h3>Centre directory</h3><div id="centreTable"></div></div>
  </section>
  <section id="staff" class="page hidden">
@@ -91,6 +91,28 @@ let db=load();
 function load(){try{let x=JSON.parse(localStorage.getItem(KEY))||{};['exams','centres','staff','duties','payments','expenses'].forEach(k=>{if(!Array.isArray(x[k]))x[k]=[]});return x}catch(e){return{exams:[],centres:[],staff:[],duties:[],payments:[],expenses:[]}}}
 function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
 function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+// Add centres supplied by the user. This is additive and never replaces existing records.
+function addImportedCentres(){
+ const rows=[
+  ['1112','GAJAPATI','M.R BOYS HIGH SCHOOL, COLLEGE SQUARE, PARALAKHEMUNDI GAJAPATI'],
+  ['1113','GAJAPATI','GOVT. POLY TECHNIC GAJAPATIAT-BETAGUDA, POST-JHMAI PARALAKHEMUNDI-DIST-GAJAPATI 761201'],
+  ['1114','GAJAPATI','WOMEN’S HIGHER SECONDARY SCHOOL, FRIENDS COLONY, MEDICAL ROAD, PARALAKHEMUNDI, GAJAPATI'],
+  ['1169','KORPUT','GOVT. DAV COLLEGE, KORAPUT LAND MARK: LANDIGUDA, KORAPUT'],
+  ['1170','KORPUT','GOVT. HIGH SCHOOL, KORAPUT LAND MARK: BEHIND RTO OFFICE, KORAPUT'],
+  ['1171','KORPUT','GOVT. GIRLS’ HIGH SCHOOL, KORAPUT LAND MARK: PUJARIPUT'],
+  ['1172','KORPUT','ODISHA ADARSHA VIDYALAYA, KORAPUT LAND MARK: MACHHARA'],
+  ['1173','KORPUT','TALENT’S HIGHER SECONDARY SCHOOL OF SCIENCE & TECHNOLOGY, KORAPUT LAND MARK: OPPOSITE TO GANDHI NAGAR HOUSING BOARD, ASHOK NAGAR, KORAPUT']
+ ];
+ let changed=false;
+ rows.forEach(([code,city,name])=>{
+  if(!db.centres.some(x=>String(x.code||'').trim()===code)){
+   db.centres.push({id:id(),examId:'',name,location:city,code,candidates:0});
+   changed=true;
+  }
+ });
+ if(changed)localStorage.setItem(KEY,JSON.stringify(db));
+}
+addImportedCentres();
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function money(n){return '₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function sum(a){return a.reduce((s,x)=>s+Number(x.amount||0),0)}
@@ -137,7 +159,7 @@ function render(){
  document.getElementById('dutyStaff').innerHTML=options(db.staff,s=>s.name+' — '+s.role,'Select staff');
  updateCentreOptions();document.getElementById('paymentDuty').innerHTML=options(db.duties,d=>{let s=staff(d.staffId);return (s?.name||'Staff')+' | '+(exam(d.examId)?.name||'Exam')+' | Due '+money(dueFor(d))},'Select duty');
 }
-function updateCentreOptions(){let examId=document.getElementById('dutyExam').value;let list=db.centres.filter(c=>!examId||c.examId===examId);document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name,'Select centre')}
+function updateCentreOptions(){let examId=document.getElementById('dutyExam').value;let list=db.centres.filter(c=>!examId||!c.examId||c.examId===examId);document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name,'Select centre')}
 function showPage(page){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===page));window.scrollTo({top:0,behavior:'smooth'})}
 document.getElementById('tabs').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(b)showPage(b.dataset.page)});
 document.addEventListener('click',e=>{const staffPdf=e.target.closest('[data-staff-pdf]');if(staffPdf){printStaffPDF(staffPdf.dataset.staffPdf);return}const ed=e.target.closest('[data-edit-type][data-edit-id]');if(ed){openEdit(ed.dataset.editType,ed.dataset.editId);return}const b=e.target.closest('[data-delete-type][data-delete-id]');if(b)removeRecord(b.dataset.deleteType,b.dataset.deleteId)});
@@ -154,7 +176,7 @@ document.getElementById('expenseForm').addEventListener('submit',e=>{e.preventDe
 
 const editSchemas={
  exams:{title:'exam',fields:[['name','Exam / project name','text',true],['date','Exam date','date'],['revenue','Contract revenue (₹)','number'],['client','Client / department','text'],['reference','Reference / contract ID','text']]},
- centres:{title:'centre',fields:[['examId','Exam','selectExam',true],['name','Centre name','text',true],['location','Location','text'],['code','Centre code','text'],['candidates','Expected candidates','number']]},
+ centres:{title:'centre',fields:[['examId','Exam','selectExam'],['name','Centre name','text',true],['location','Location','text'],['code','Centre code','text'],['candidates','Expected candidates','number']]},
  staff:{title:'staff member',fields:[['name','Full name','text',true],['role','Role','selectRole',true],['phone','Phone','tel'],['rate','Default rate (₹)','number'],['notes','Notes','text']]},
  duties:{title:'duty assignment',fields:[['examId','Exam','selectExam',true],['centreId','Centre','selectCentre',true],['staffId','Staff member','selectStaff',true],['date','Duty date','date'],['description','Duty description','text'],['qty','Quantity','number',true],['rate','Rate per unit (₹)','number',true]]},
  payments:{title:'payment',fields:[['dutyId','Duty assignment','selectDuty',true],['date','Payment date','date',true],['amount','Amount paid (₹)','number',true],['method','Payment method','selectMethod'],['reference','Transaction reference','text'],['notes','Notes','text']]},
