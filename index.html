@@ -89,7 +89,7 @@ function dueFor(d){return Math.max(0,dutyCost(d)-paidFor(d.id))}
 function dateToday(){return new Date().toISOString().slice(0,10)}
 function options(items,labelFn,empty){return '<option value="">'+empty+'</option>'+items.map(x=>'<option value="'+esc(x.id)+'">'+esc(labelFn(x))+'</option>').join('')}
 function table(headers,rows){if(!rows.length)return '<div class="empty">No records yet. Add your first record using the form above.</div>';return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'}
-function delBtn(type,id){return '<button class="btn danger small" onclick="removeRecord(\''+type+'\',\''+id+'\')">Delete</button>'}
+function delBtn(type,id){return '<button type="button" class="btn danger small" data-delete-type="'+esc(type)+'" data-delete-id="'+esc(id)+'">Delete</button>'}
 function render(){
  document.getElementById('sExams').textContent=db.exams.length;
  document.getElementById('sCentres').textContent=db.centres.length;
@@ -111,6 +111,7 @@ function render(){
 function updateCentreOptions(){let examId=document.getElementById('dutyExam').value;let list=db.centres.filter(c=>!examId||c.examId===examId);document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name,'Select centre')}
 function showPage(page){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===page));window.scrollTo({top:0,behavior:'smooth'})}
 document.getElementById('tabs').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(b)showPage(b.dataset.page)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-delete-type][data-delete-id]');if(b)removeRecord(b.dataset.deleteType,b.dataset.deleteId)});
 document.getElementById('examForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.exams.push({id:id(),name:f.get('name').trim(),date:f.get('date'),revenue:Number(f.get('revenue')||0),client:f.get('client'),reference:f.get('reference')});e.target.reset();e.target.elements.revenue.value=0;save();alert('Exam saved.')});
 document.getElementById('centreForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.centres.push({id:id(),examId:f.get('examId'),name:f.get('name').trim(),location:f.get('location'),code:f.get('code'),candidates:Number(f.get('candidates')||0)});e.target.reset();save();alert('Centre saved.')});
 document.getElementById('staffForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.staff.push({id:id(),name:f.get('name').trim(),role:f.get('role'),phone:f.get('phone'),rate:Number(f.get('rate')||0),notes:f.get('notes')});e.target.reset();save();alert('Staff member saved.')});
@@ -120,7 +121,39 @@ document.querySelectorAll('#dutyForm [name=qty],#dutyForm [name=rate]').forEach(
 function calcDuty(){let q=Number(document.querySelector('#dutyForm [name=qty]').value||0),r=Number(document.querySelector('#dutyForm [name=rate]').value||0);document.getElementById('dutyTotal').value=money(q*r)}
 document.getElementById('dutyForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target),qty=Number(f.get('qty')),rate=Number(f.get('rate'));if(qty<=0||rate<0)return alert('Enter a valid quantity and rate.');db.duties.push({id:id(),examId:f.get('examId'),centreId:f.get('centreId'),staffId:f.get('staffId'),date:f.get('date'),description:f.get('description'),qty,rate});e.target.reset();document.querySelector('#dutyForm [name=qty]').value=1;document.querySelector('#dutyForm [name=rate]').value=0;calcDuty();save();alert('Duty assigned.')});
 document.getElementById('paymentForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target),d=duty(f.get('dutyId')),amount=Number(f.get('amount'));if(!d)return alert('Select a duty assignment.');if(amount<=0)return alert('Enter a payment amount greater than zero.');if(amount>dueFor(d)+0.001)return alert('Payment is greater than the outstanding balance ('+money(dueFor(d))+').');db.payments.push({id:id(),dutyId:d.id,date:f.get('date'),amount,method:f.get('method'),reference:f.get('reference'),notes:f.get('notes')});e.target.reset();save();alert('Payment recorded.')});
-function removeRecord(type,rid){let labels={exams:'exam',centres:'centre',staff:'staff member',duties:'duty assignment',payments:'payment'};if(type==='exams'&&db.centres.some(x=>x.examId===rid))return alert('Delete this exam\'s centres first.');if(type==='centres'&&db.duties.some(x=>x.centreId===rid))return alert('This centre has duty assignments. Delete those first.');if(type==='staff'&&db.duties.some(x=>x.staffId===rid))return alert('This staff member has duty assignments. Delete those first.');if(type==='duties'&&db.payments.some(x=>x.dutyId===rid))return alert('This duty has payment records. Delete its payments first.');if(!confirm('Delete this '+labels[type]+'? This cannot be undone.'))return;db[type]=db[type].filter(x=>x.id!==rid);save()}
+function removeRecord(type,rid){
+ const labels={exams:'exam',centres:'centre',staff:'staff member',duties:'duty assignment',payments:'payment'};
+ const relatedDutyIds=new Set();
+ let message='Delete this '+(labels[type]||'record')+'?';
+ if(type==='exams'){
+  db.duties.filter(x=>x.examId===rid).forEach(x=>relatedDutyIds.add(x.id));
+  const centreCount=db.centres.filter(x=>x.examId===rid).length;
+  const paymentCount=db.payments.filter(x=>relatedDutyIds.has(x.dutyId)).length;
+  message='Delete this exam and its '+centreCount+' centre(s), '+relatedDutyIds.size+' duty assignment(s), and '+paymentCount+' payment record(s)?';
+ }else if(type==='centres'||type==='staff'){
+  db.duties.filter(x=>type==='centres'?x.centreId===rid:x.staffId===rid).forEach(x=>relatedDutyIds.add(x.id));
+  const paymentCount=db.payments.filter(x=>relatedDutyIds.has(x.dutyId)).length;
+  message='Delete this '+labels[type]+' and its '+relatedDutyIds.size+' duty assignment(s) and '+paymentCount+' payment record(s)?';
+ }else if(type==='duties'){
+  relatedDutyIds.add(rid);
+  const paymentCount=db.payments.filter(x=>x.dutyId===rid).length;
+  message='Delete this duty assignment and its '+paymentCount+' payment record(s)?';
+ }else if(type!=='payments'){return}
+ if(!confirm(message+' This cannot be undone.'))return;
+ if(type==='exams'){
+  db.centres=db.centres.filter(x=>x.examId!==rid);
+  db.duties=db.duties.filter(x=>x.examId!==rid);
+  db.payments=db.payments.filter(x=>!relatedDutyIds.has(x.dutyId));
+ }else if(type==='centres'||type==='staff'){
+  db.duties=db.duties.filter(x=>!relatedDutyIds.has(x.id));
+  db.payments=db.payments.filter(x=>!relatedDutyIds.has(x.dutyId));
+ }else if(type==='duties'){
+  db.payments=db.payments.filter(x=>x.dutyId!==rid);
+ }
+ db[type]=db[type].filter(x=>x.id!==rid);
+ save();
+ alert('Record deleted successfully.');
+}
 function exportBackup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});download(blob,'govt-exam-payment-tracker-backup.json')}
 function restoreBackup(e){let file=e.target.files[0];if(!file)return;let reader=new FileReader();reader.onload=()=>{try{let x=JSON.parse(reader.result);if(!['exams','centres','staff','duties','payments'].every(k=>Array.isArray(x[k])))throw Error();if(!confirm('Replace all current browser data with this backup?'))return;db=x;save();alert('Backup restored.')}catch(err){alert('Invalid backup file. Nothing was changed.')}e.target.value=''};reader.readAsText(file)}
 function exportCSV(){let rows=[['Exam','Contract revenue','Duty cost','Paid','Outstanding','Estimated balance']];db.exams.forEach(e=>{let ds=db.duties.filter(d=>d.examId===e.id),cost=ds.reduce((a,d)=>a+dutyCost(d),0),paid=ds.reduce((a,d)=>a+paidFor(d.id),0);rows.push([e.name,e.revenue,cost,paid,Math.max(0,cost-paid),Number(e.revenue)-cost])});let csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');download(new Blob([csv],{type:'text/csv;charset=utf-8'}),'exam-financial-report.csv')}
