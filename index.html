@@ -161,7 +161,7 @@ function render(){
  document.getElementById('dutyStaff').innerHTML=options(db.staff,s=>s.name+' — '+s.role,'Select staff');
  updateCentreOptions();document.getElementById('paymentDuty').innerHTML=options(db.duties,d=>{let s=staff(d.staffId);return (s?.name||'Staff')+' | '+(exam(d.examId)?.name||'Exam')+' | Due '+money(dueFor(d))},'Select duty');
 }
-function updateCentreOptions(){let examId=document.getElementById('dutyExam').value;let list=db.centres.filter(c=>!examId||!c.examId||c.examId===examId);document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name,'Select centre')}
+function updateCentreOptions(){let list=db.centres;document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name+(c.code?' — '+c.code:''),'Select centre')}
 function showPage(page){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===page));window.scrollTo({top:0,behavior:'smooth'})}
 document.getElementById('tabs').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(b)showPage(b.dataset.page)});
 document.addEventListener('click',e=>{const staffPdf=e.target.closest('[data-staff-pdf]');if(staffPdf){printStaffPDF(staffPdf.dataset.staffPdf);return}const ed=e.target.closest('[data-edit-type][data-edit-id]');if(ed){openEdit(ed.dataset.editType,ed.dataset.editId);return}const b=e.target.closest('[data-delete-type][data-delete-id]');if(b)removeRecord(b.dataset.deleteType,b.dataset.deleteId)});
@@ -251,7 +251,8 @@ function removeRecord(type,rid){
  }else if(type!=='payments'&&type!=='expenses'){return}
  if(!confirm(message+' This cannot be undone.'))return;
  if(type==='exams'){
-  db.centres=db.centres.filter(x=>x.examId!==rid);
+  // Centres are reusable master records: unlink them from this exam, never delete them with the exam.
+  db.centres.forEach(x=>{if(x.examId===rid)x.examId=''});
   db.duties=db.duties.filter(x=>x.examId!==rid);
   db.payments=db.payments.filter(x=>!relatedDutyIds.has(x.dutyId));
  }else if(type==='centres'||type==='staff'){
