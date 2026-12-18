@@ -93,6 +93,9 @@ function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
 function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 // Add centres supplied by the user. This is additive and never replaces existing records.
 function addImportedCentres(){
+ // Run this initial import once only. The flag is stored inside the same database
+ // so deleting an imported centre later will not cause it to be recreated.
+ if(db._importedCentresV1)return;
  const rows=[
   ['1112','GAJAPATI','M.R BOYS HIGH SCHOOL, COLLEGE SQUARE, PARALAKHEMUNDI GAJAPATI'],
   ['1113','GAJAPATI','GOVT. POLY TECHNIC GAJAPATIAT-BETAGUDA, POST-JHMAI PARALAKHEMUNDI-DIST-GAJAPATI 761201'],
@@ -103,14 +106,13 @@ function addImportedCentres(){
   ['1172','KORPUT','ODISHA ADARSHA VIDYALAYA, KORAPUT LAND MARK: MACHHARA'],
   ['1173','KORPUT','TALENT’S HIGHER SECONDARY SCHOOL OF SCIENCE & TECHNOLOGY, KORAPUT LAND MARK: OPPOSITE TO GANDHI NAGAR HOUSING BOARD, ASHOK NAGAR, KORAPUT']
  ];
- let changed=false;
  rows.forEach(([code,city,name])=>{
   if(!db.centres.some(x=>String(x.code||'').trim()===code)){
    db.centres.push({id:id(),examId:'',name,location:city,code,candidates:0});
-   changed=true;
   }
  });
- if(changed)localStorage.setItem(KEY,JSON.stringify(db));
+ db._importedCentresV1=true;
+ localStorage.setItem(KEY,JSON.stringify(db));
 }
 addImportedCentres();
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
