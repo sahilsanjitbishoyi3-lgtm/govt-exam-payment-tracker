@@ -45,8 +45,8 @@
  </section>
  <section id="centres" class="page hidden">
   <div class="page-head"><div><h2>Exam centres</h2><p>Save each centre once. All saved centres remain available for every exam.</p></div></div>
-  <div class="panel"><h3>Add centre</h3><form id="centreForm"><div class="form-grid"><div class="field"><label>Exam *</label><select name="examId" id="centreExam"></select></div><div class="field"><label>Centre name *</label><input name="name" required placeholder="Centre / school name"></div><div class="field"><label>Location</label><input name="location" placeholder="Town / address"></div><div class="field"><label>Centre code</label><input name="code" placeholder="Optional code"></div><div class="field"><label>Expected candidates</label><input name="candidates" type="number" min="0" value="0"></div></div><div class="actions"><button class="btn">Save centre</button></div></form></div>
-  <div class="panel" style="margin-top:14px"><h3>Use a saved centre for another exam</h3><p class="muted">Select an existing centre and the new exam. This reuses the same centre record; it will not create a duplicate.</p><div class="form-grid"><div class="field"><label>Saved centre</label><select id="reuseCentreSelect"></select></div><div class="field"><label>Assign to exam</label><select id="reuseCentreExam"></select></div></div><div class="actions"><button type="button" class="btn" onclick="assignSavedCentreToExam()">Assign saved centre</button></div></div>
+  <div class="panel"><h3>Add centre</h3><form id="centreForm"><div class="form-grid"><div class="field"><label>Centre name *</label><input name="name" required placeholder="Centre / school name"></div><div class="field"><label>Location</label><input name="location" placeholder="Town / address"></div><div class="field"><label>Centre code</label><input name="code" placeholder="Optional code"></div><div class="field"><label>Expected candidates</label><input name="candidates" type="number" min="0" value="0"></div></div><div class="actions"><button class="btn">Save centre</button></div></form></div>
+  
   <div class="panel"><h3>Centre directory</h3><div id="centreTable"></div></div>
  </section>
  <section id="staff" class="page hidden">
@@ -145,8 +145,8 @@ function render(){
  const paid=totalPaid(),due=Math.max(0,cost-paid),revenue=sum(db.exams.map(e=>({amount:e.revenue}))),otherExpenses=db.expenses.reduce((t,x)=>t+Number(x.amount||0),0);
  document.getElementById('sCost').textContent=money(cost);document.getElementById('sPaid').textContent=money(paid);document.getElementById('sDue').textContent=money(due);document.getElementById('sRevenue').textContent=money(revenue);document.getElementById('sStaff').textContent=db.staff.length;document.getElementById('sExpenses').textContent=money(otherExpenses);document.getElementById('sBalance').textContent=money(revenue-cost-otherExpenses);
  document.getElementById('recentDuties').innerHTML=table(['Date','Exam','Centre','Staff','Duty amount','Paid','Due'],db.duties.slice().reverse().slice(0,8).map(d=>{let c=centre(d.centreId),s=staff(d.staffId);return '<tr><td>'+esc(d.date||'—')+'</td><td>'+esc(exam(d.examId)?.name||'—')+'</td><td>'+esc(c?.name||'—')+'</td><td>'+esc(s?.name||'—')+'</td><td class="money">'+money(dutyCost(d))+'</td><td>'+money(paidFor(d.id))+'</td><td class="money">'+money(dueFor(d))+'</td></tr>'}));
- document.getElementById('examTable').innerHTML=table(['Exam','Date','Client','Revenue','Centres','Action'],db.exams.map(e=>'<tr><td><b>'+esc(e.name)+'</b><div class="mini">'+esc(e.reference||'')+'</div></td><td>'+esc(e.date||'—')+'</td><td>'+esc(e.client||'—')+'</td><td class="money">'+money(e.revenue)+'</td><td>'+db.centres.filter(c=>c.examId===e.id).length+'</td><td>'+actionBtns('exams',e.id)+'</td></tr>'));
- document.getElementById('centreTable').innerHTML=table(['Centre','Exam','Location','Code','Candidates','Action'],db.centres.map(c=>'<tr><td><b>'+esc(c.name)+'</b></td><td>'+esc(exam(c.examId)?.name||'—')+'</td><td>'+esc(c.location||'—')+'</td><td>'+esc(c.code||'—')+'</td><td>'+esc(c.candidates||0)+'</td><td>'+actionBtns('centres',c.id)+'</td></tr>'));
+ document.getElementById('examTable').innerHTML=table(['Exam','Date','Client','Revenue','Centres used','Action'],db.exams.map(e=>'<tr><td><b>'+esc(e.name)+'</b><div class="mini">'+esc(e.reference||'')+'</div></td><td>'+esc(e.date||'—')+'</td><td>'+esc(e.client||'—')+'</td><td class="money">'+money(e.revenue)+'</td><td>'+new Set(db.duties.filter(d=>d.examId===e.id).map(d=>d.centreId)).size+'</td><td>'+actionBtns('exams',e.id)+'</td></tr>'));
+ document.getElementById('centreTable').innerHTML=table(['Centre','Location','Code','Candidates','Action'],db.centres.map(c=>'<tr><td><b>'+esc(c.name)+'</b></td><td>'+esc(c.location||'—')+'</td><td>'+esc(c.code||'—')+'</td><td>'+esc(c.candidates||0)+'</td><td>'+actionBtns('centres',c.id)+'</td></tr>'));
  document.getElementById('staffTable').innerHTML=table(['Name','Role','Phone','Default rate','Notes','Action'],db.staff.map(s=>'<tr><td><b>'+esc(s.name)+'</b></td><td><span class="pill">'+esc(s.role)+'</span></td><td>'+esc(s.phone||'—')+'</td><td>'+money(s.rate)+'</td><td>'+esc(s.notes||'—')+'</td><td>'+actionBtns('staff',s.id)+'</td></tr>'));
  document.getElementById('dutyTable').innerHTML=table(['Date','Exam / centre','Staff / role','Description','Qty × rate','Total','Paid / due','Action'],db.duties.map(d=>{let s=staff(d.staffId),c=centre(d.centreId);return '<tr><td>'+esc(d.date||'—')+'</td><td><b>'+esc(exam(d.examId)?.name||'—')+'</b><div class="mini">'+esc(c?.name||'—')+'</div></td><td>'+esc(s?.name||'—')+'<div class="mini">'+esc(s?.role||'')+'</div></td><td>'+esc(d.description||'—')+'</td><td>'+esc(d.qty)+' × '+money(d.rate)+'</td><td class="money">'+money(dutyCost(d))+'</td><td>'+money(paidFor(d.id))+'<div class="mini">Due: '+money(dueFor(d))+'</div></td><td>'+actionBtns('duties',d.id)+'</td></tr>'}));
  document.getElementById('paymentTable').innerHTML=table(['Date','Staff','Exam / centre','Amount','Method','Reference','Action'],db.payments.map(p=>{let d=duty(p.dutyId),s=d?staff(d.staffId):null,c=d?centre(d.centreId):null;return '<tr><td>'+esc(p.date)+'</td><td>'+esc(s?.name||'—')+'</td><td>'+esc(d?exam(d.examId)?.name:'—')+'<div class="mini">'+esc(c?.name||'')+'</div></td><td class="money">'+money(p.amount)+'</td><td>'+esc(p.method||'—')+'</td><td>'+esc(p.reference||'—')+'</td><td>'+actionBtns('payments',p.id)+'</td></tr>'}));
@@ -163,19 +163,16 @@ function render(){
  document.getElementById('reportTable').innerHTML=table(['Exam','Contract revenue','Duty cost','Paid','Outstanding','Estimated balance'],db.exams.map(e=>{let ds=db.duties.filter(d=>d.examId===e.id),cost=ds.reduce((a,d)=>a+dutyCost(d),0),paid=ds.reduce((a,d)=>a+paidFor(d.id),0);return '<tr><td><b>'+esc(e.name)+'</b></td><td>'+money(e.revenue)+'</td><td>'+money(cost)+'</td><td>'+money(paid)+'</td><td class="money">'+money(Math.max(0,cost-paid))+'</td><td class="money">'+money(Number(e.revenue)-cost)+'</td></tr>'}));
  document.getElementById('ledgerTable').innerHTML=table(['Payment date','Staff','Exam','Centre','Amount','Method','Reference'],db.payments.map(p=>{let d=duty(p.dutyId);return '<tr><td>'+esc(p.date)+'</td><td>'+esc(d?staff(d.staffId)?.name:'—')+'</td><td>'+esc(d?exam(d.examId)?.name:'—')+'</td><td>'+esc(d?centre(d.centreId)?.name:'—')+'</td><td>'+money(p.amount)+'</td><td>'+esc(p.method)+'</td><td>'+esc(p.reference||'—')+'</td></tr>'}));
  document.getElementById('reportStats').innerHTML=[['Contract revenue',revenue],['Duty cost',cost],['Paid to staff',paid],['Staff dues',due],['Other expenses',otherExpenses],['Net balance',revenue-cost-otherExpenses]].map(x=>'<div class="stat"><div class="label">'+x[0]+'</div><div class="value">'+money(x[1])+'</div></div>').join('');
- const ex=options(db.exams,e=>e.name,'Select exam');document.getElementById('centreExam').innerHTML=ex;document.getElementById('dutyExam').innerHTML=ex;
+ const ex=options(db.exams,e=>e.name,'Select exam');document.getElementById('dutyExam').innerHTML=ex;
  document.getElementById('dutyStaff').innerHTML=options(db.staff,s=>s.name+' — '+s.role,'Select staff');
  updateCentreOptions();document.getElementById('paymentDuty').innerHTML=options(db.duties,d=>{let s=staff(d.staffId);return (s?.name||'Staff')+' | '+(exam(d.examId)?.name||'Exam')+' | Due '+money(dueFor(d))},'Select duty');
 }
 function updateCentreOptions(){
  let list=db.centres;
  document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name+(c.code?' — '+c.code:''),'Select centre');
- const centreSelect=document.getElementById('reuseCentreSelect');
- const examSelect=document.getElementById('reuseCentreExam');
- if(centreSelect)centreSelect.innerHTML=options(list,c=>c.name+(c.code?' — '+c.code:''),'Select saved centre');
- if(examSelect)examSelect.innerHTML=options(db.exams,e=>e.name,'Select exam');
 }
 function assignSavedCentreToExam(){
+ return;
  const centreId=document.getElementById('reuseCentreSelect').value;
  const examId=document.getElementById('reuseCentreExam').value;
  const c=db.centres.find(x=>x.id===centreId), e=db.exams.find(x=>x.id===examId);
@@ -198,7 +195,7 @@ function showPage(page){document.querySelectorAll('.page').forEach(p=>p.classLis
 document.getElementById('tabs').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(b)showPage(b.dataset.page)});
 document.addEventListener('click',e=>{const staffPdf=e.target.closest('[data-staff-pdf]');if(staffPdf){printStaffPDF(staffPdf.dataset.staffPdf);return}const ed=e.target.closest('[data-edit-type][data-edit-id]');if(ed){openEdit(ed.dataset.editType,ed.dataset.editId);return}const b=e.target.closest('[data-delete-type][data-delete-id]');if(b)removeRecord(b.dataset.deleteType,b.dataset.deleteId)});
 document.getElementById('examForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);const newExam={id:id(),name:f.get('name').trim(),date:f.get('date'),revenue:Number(f.get('revenue')||0),client:f.get('client'),reference:f.get('reference')};db.exams.push(newExam);e.target.reset();e.target.elements.revenue.value=0;save();document.getElementById('dutyExam').value=newExam.id;updateCentreOptions();alert('Exam saved. Your existing '+db.staff.length+' staff member(s) and '+db.centres.length+' centre(s) are ready to reuse in Duty & Rates.')});
-document.getElementById('centreForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.centres.push({id:id(),examId:f.get('examId'),name:f.get('name').trim(),location:f.get('location'),code:f.get('code'),candidates:Number(f.get('candidates')||0)});e.target.reset();save();alert('Centre saved.')});
+document.getElementById('centreForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.centres.push({id:id(),examId:'',name:f.get('name').trim(),location:f.get('location'),code:f.get('code'),candidates:Number(f.get('candidates')||0)});e.target.reset();save();alert('Centre saved.')});
 document.getElementById('staffForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.staff.push({id:id(),name:f.get('name').trim(),role:f.get('role'),phone:f.get('phone'),rate:Number(f.get('rate')||0),notes:f.get('notes')});e.target.reset();save();alert('Staff member saved.')});
 document.getElementById('dutyExam').addEventListener('change',updateCentreOptions);
 document.getElementById('dutyStaff').addEventListener('change',e=>{let s=staff(e.target.value);if(s)document.querySelector('#dutyForm [name=rate]').value=s.rate||0;calcDuty()});
@@ -210,7 +207,7 @@ document.getElementById('expenseForm').addEventListener('submit',e=>{e.preventDe
 
 const editSchemas={
  exams:{title:'exam',fields:[['name','Exam / project name','text',true],['date','Exam date','date'],['revenue','Contract revenue (₹)','number'],['client','Client / department','text'],['reference','Reference / contract ID','text']]},
- centres:{title:'centre',fields:[['examId','Exam','selectExam'],['name','Centre name','text',true],['location','Location','text'],['code','Centre code','text'],['candidates','Expected candidates','number']]},
+ centres:{title:'centre',fields:[['name','Centre name','text',true],['location','Location','text'],['code','Centre code','text'],['candidates','Expected candidates','number']]},
  staff:{title:'staff member',fields:[['name','Full name','text',true],['role','Role','selectRole',true],['phone','Phone','tel'],['rate','Default rate (₹)','number'],['notes','Notes','text']]},
  duties:{title:'duty assignment',fields:[['examId','Exam','selectExam',true],['centreId','Centre','selectCentre',true],['staffId','Staff member','selectStaff',true],['date','Duty date','date'],['description','Duty description','text'],['qty','Quantity','number',true],['rate','Rate per unit (₹)','number',true]]},
  payments:{title:'payment',fields:[['dutyId','Duty assignment','selectDuty',true],['date','Payment date','date',true],['amount','Amount paid (₹)','number',true],['method','Payment method','selectMethod'],['reference','Transaction reference','text'],['notes','Notes','text']]},
@@ -259,7 +256,7 @@ document.getElementById('editForm').addEventListener('submit',e=>{
   const alreadyPaid=paidFor(record.id);if(dutyCost(updated)<alreadyPaid)return alert('Duty amount cannot be less than payments already recorded ('+money(alreadyPaid)+').');
   if(!centre(updated.centreId)||centre(updated.centreId).examId!==updated.examId)return alert('Please select a centre belonging to the selected exam.');
  }
- if(editingType==='centres'&&db.duties.some(d=>d.centreId===record.id)&&updated.examId!==record.examId)return alert('This centre has assigned duties. Remove or reassign those duties before changing its exam.');
+ 
  Object.assign(record,updated);closeEdit();save();alert('Record updated successfully.');
 });
 
