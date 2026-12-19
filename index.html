@@ -40,15 +40,16 @@
    <div class="field"><label>Exam / project name *</label><input name="name" required placeholder="e.g. State Recruitment Examination"></div><div class="field"><label>Exam date</label><input name="date" type="date"></div><div class="field"><label>Contract revenue (₹)</label><input name="revenue" type="number" min="0" step="0.01" value="0"></div>
    <div class="field"><label>Client / department</label><input name="client" placeholder="Department / agency"></div><div class="field"><label>Reference / contract ID</label><input name="reference" placeholder="Optional"></div>
   </div><div class="actions"><button class="btn">Save exam</button></div></form></div>
+  <div class="panel" style="margin-top:14px"><h3>Reuse your saved setup</h3><p class="muted">Your staff directory and centre directory are shared master lists. You do not need to add them again for every new exam.</p><div class="grid"><div class="stat"><div class="label">SAVED STAFF</div><div class="value" id="reuseStaffCount">0</div><div class="hint">Available for every exam</div></div><div class="stat"><div class="label">SAVED CENTRES</div><div class="value" id="reuseCentreCount">0</div><div class="hint">Available for every exam</div></div></div><div class="actions"><button type="button" class="btn" id="reuseSetupBtn" onclick="goToReusableSetup()">Use saved staff &amp; centres</button></div><p class="mini">Choose an exam first. Then select any saved centre and staff member in Duty &amp; Rates. Existing records are not copied or duplicated.</p></div>
   <div class="panel"><h3>Saved exams</h3><div id="examTable"></div></div>
  </section>
  <section id="centres" class="page hidden">
-  <div class="page-head"><div><h2>Exam centres</h2><p>Add multiple centres under the relevant exam.</p></div></div>
+  <div class="page-head"><div><h2>Exam centres</h2><p>Save each centre once. All saved centres remain available for every exam.</p></div></div>
   <div class="panel"><h3>Add centre</h3><form id="centreForm"><div class="form-grid"><div class="field"><label>Exam *</label><select name="examId" id="centreExam"></select></div><div class="field"><label>Centre name *</label><input name="name" required placeholder="Centre / school name"></div><div class="field"><label>Location</label><input name="location" placeholder="Town / address"></div><div class="field"><label>Centre code</label><input name="code" placeholder="Optional code"></div><div class="field"><label>Expected candidates</label><input name="candidates" type="number" min="0" value="0"></div></div><div class="actions"><button class="btn">Save centre</button></div></form></div>
   <div class="panel"><h3>Centre directory</h3><div id="centreTable"></div></div>
  </section>
  <section id="staff" class="page hidden">
-  <div class="page-head"><div><h2>Staff directory</h2><p>Register managers, supervisors, invigilators, labourers and other personnel.</p></div></div>
+  <div class="page-head"><div><h2>Staff directory</h2><p>Register each person once. All saved staff are reusable across every current and future exam.</p></div></div>
   <div class="panel"><h3>Add staff member</h3><form id="staffForm"><div class="form-grid"><div class="field"><label>Full name *</label><input name="name" required placeholder="Staff name"></div><div class="field"><label>Role *</label><select name="role" required><option value="">Select role</option><option>Manager</option><option>Supervisor</option><option>Invigilator</option><option>Labourer</option><option>Other Staff</option></select></div><div class="field"><label>Phone (optional)</label><input name="phone" type="tel" placeholder="Contact number"></div><div class="field"><label>Default rate (₹ per duty unit)</label><input name="rate" type="number" min="0" step="0.01" value="0"></div><div class="field"><label>Notes</label><input name="notes" placeholder="Optional"></div></div><div class="actions"><button class="btn">Save staff</button></div></form></div>
   <div class="panel"><h3>Staff directory</h3><div id="staffTable"></div></div>
  </section>
@@ -133,6 +134,9 @@ function editBtn(type,id){return '<button type="button" class="btn secondary sma
 function delBtn(type,id){return '<button type="button" class="btn danger small" data-delete-type="'+esc(type)+'" data-delete-id="'+esc(id)+'">Delete</button>'}
 function actionBtns(type,id){return editBtn(type,id)+' '+delBtn(type,id)}
 function render(){
+ document.getElementById('reuseStaffCount').textContent=db.staff.length;
+ document.getElementById('reuseCentreCount').textContent=db.centres.length;
+ document.getElementById('reuseSetupBtn').disabled=db.exams.length===0;
  document.getElementById('sExams').textContent=db.exams.length;
  document.getElementById('sCentres').textContent=db.centres.length;
  const cost=sum(db.duties.map(d=>({amount:dutyCost(d)})));
@@ -162,10 +166,22 @@ function render(){
  updateCentreOptions();document.getElementById('paymentDuty').innerHTML=options(db.duties,d=>{let s=staff(d.staffId);return (s?.name||'Staff')+' | '+(exam(d.examId)?.name||'Exam')+' | Due '+money(dueFor(d))},'Select duty');
 }
 function updateCentreOptions(){let list=db.centres;document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name+(c.code?' — '+c.code:''),'Select centre')}
+function goToReusableSetup(){
+ if(!db.exams.length){alert('Please save an exam first.');showPage('exams');return}
+ const chosen=prompt('Enter the exam number from the Saved exams list (1 = first exam):');
+ if(chosen===null)return;
+ const index=Number(chosen)-1;
+ if(!Number.isInteger(index)||index<0||index>=db.exams.length){alert('Please enter a valid exam number.');return}
+ const selected=db.exams[index];
+ document.getElementById('dutyExam').value=selected.id;
+ updateCentreOptions();
+ showPage('duties');
+ alert('Ready! Your '+db.staff.length+' saved staff member(s) and '+db.centres.length+' saved centre(s) are available in the dropdowns. Nothing has been copied or deleted.');
+}
 function showPage(page){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===page));window.scrollTo({top:0,behavior:'smooth'})}
 document.getElementById('tabs').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(b)showPage(b.dataset.page)});
 document.addEventListener('click',e=>{const staffPdf=e.target.closest('[data-staff-pdf]');if(staffPdf){printStaffPDF(staffPdf.dataset.staffPdf);return}const ed=e.target.closest('[data-edit-type][data-edit-id]');if(ed){openEdit(ed.dataset.editType,ed.dataset.editId);return}const b=e.target.closest('[data-delete-type][data-delete-id]');if(b)removeRecord(b.dataset.deleteType,b.dataset.deleteId)});
-document.getElementById('examForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.exams.push({id:id(),name:f.get('name').trim(),date:f.get('date'),revenue:Number(f.get('revenue')||0),client:f.get('client'),reference:f.get('reference')});e.target.reset();e.target.elements.revenue.value=0;save();alert('Exam saved.')});
+document.getElementById('examForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);const newExam={id:id(),name:f.get('name').trim(),date:f.get('date'),revenue:Number(f.get('revenue')||0),client:f.get('client'),reference:f.get('reference')};db.exams.push(newExam);e.target.reset();e.target.elements.revenue.value=0;save();document.getElementById('dutyExam').value=newExam.id;updateCentreOptions();alert('Exam saved. Your existing '+db.staff.length+' staff member(s) and '+db.centres.length+' centre(s) are ready to reuse in Duty & Rates.')});
 document.getElementById('centreForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.centres.push({id:id(),examId:f.get('examId'),name:f.get('name').trim(),location:f.get('location'),code:f.get('code'),candidates:Number(f.get('candidates')||0)});e.target.reset();save();alert('Centre saved.')});
 document.getElementById('staffForm').addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);db.staff.push({id:id(),name:f.get('name').trim(),role:f.get('role'),phone:f.get('phone'),rate:Number(f.get('rate')||0),notes:f.get('notes')});e.target.reset();save();alert('Staff member saved.')});
 document.getElementById('dutyExam').addEventListener('change',updateCentreOptions);
