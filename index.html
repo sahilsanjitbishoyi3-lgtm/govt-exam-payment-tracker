@@ -168,15 +168,11 @@ function render(){
 function updateCentreOptions(){let list=db.centres;document.getElementById('dutyCentre').innerHTML=options(list,c=>c.name+(c.code?' — '+c.code:''),'Select centre')}
 function goToReusableSetup(){
  if(!db.exams.length){alert('Please save an exam first.');showPage('exams');return}
- const chosen=prompt('Enter the exam number from the Saved exams list (1 = first exam):');
- if(chosen===null)return;
- const index=Number(chosen)-1;
- if(!Number.isInteger(index)||index<0||index>=db.exams.length){alert('Please enter a valid exam number.');return}
- const selected=db.exams[index];
+ const selected=db.exams[db.exams.length-1];
  document.getElementById('dutyExam').value=selected.id;
  updateCentreOptions();
  showPage('duties');
- alert('Ready! Your '+db.staff.length+' saved staff member(s) and '+db.centres.length+' saved centre(s) are available in the dropdowns. Nothing has been copied or deleted.');
+ alert('Ready for '+selected.name+'! Your '+db.staff.length+' saved staff member(s) and '+db.centres.length+' saved centre(s) are available in the dropdowns. Nothing has been copied or deleted.');
 }
 function showPage(page){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==page));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===page));window.scrollTo({top:0,behavior:'smooth'})}
 document.getElementById('tabs').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(b)showPage(b.dataset.page)});
